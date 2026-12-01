@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
+  ChartNoAxesColumn,
   CirclePlus,
   Compass,
   House,
+  MessageCircle,
   Plus,
+  ReceiptText,
   Search,
+  Scale,
   UserRoundPlus,
   UsersRound,
   X,
@@ -16,7 +20,11 @@ const Sidebar = ({
   owner,
   onGroupSelected,
   onFriendsLoaded,
+  currentGroup,
   currentGroupId,
+  totalSpend = 0,
+  expenseCount = 0,
+  balances,
   mobileOpen,
   setMobileOpen,
 }) => {
@@ -250,6 +258,30 @@ const Sidebar = ({
             <UserRoundPlus size={15} /> Add a person
           </button>
         </section>
+
+        {currentGroup && (
+          <>
+            <section className="demo-sidebar-snapshot" aria-label="Active group snapshot">
+              <span className="demo-sidebar-section-label">CURRENT GROUP SNAPSHOT</span>
+              <div className="demo-sidebar-spend">
+                <span>Shared spending</span>
+                <strong>₹{Number(totalSpend || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong>
+              </div>
+              <div className="demo-sidebar-metrics">
+                <span><ReceiptText size={13} /> {expenseCount} expenses</span>
+                <span><Scale size={13} /> {balances?.simplified?.length || 0} to settle</span>
+              </div>
+            </section>
+            <nav className="demo-sidebar-nav" aria-label="Group quick navigation">
+              <span className="demo-sidebar-section-label">QUICK JUMP</span>
+              <a href="#dashboard-overview" onClick={closeDrawer}><ChartNoAxesColumn size={15} /> Overview</a>
+              <a href="#expense-insights" onClick={closeDrawer}><ChartNoAxesColumn size={15} /> Spending chart</a>
+              <a href="#trip-assistant" onClick={closeDrawer}><MessageCircle size={15} /> Add by chat</a>
+              <a href="#balances" onClick={closeDrawer}><Scale size={15} /> Balances</a>
+              <a href="#expenses" onClick={closeDrawer}><ReceiptText size={15} /> Expense list</a>
+            </nav>
+          </>
+        )}
 
         <div className="sidebar-bottom">
           <span className="sidebar-avatar">{owner?.name?.slice(0, 1)?.toUpperCase() || "S"}</span>

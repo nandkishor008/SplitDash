@@ -2416,6 +2416,15 @@ a {
   padding: 1.2rem clamp(1.1rem, 3vw, 2.7rem) 4rem;
 }
 
+.dashboard-account-main .dashboard-topbar {
+  margin-bottom: 1.6rem;
+}
+
+.dashboard-account-content {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+}
+
 .dashboard-topbar {
   min-height: 42px;
   display: flex;
@@ -4047,6 +4056,7 @@ a {
 }
 
 #demo-overview,
+#dashboard-overview,
 #expense-insights,
 #trip-assistant,
 #balances,

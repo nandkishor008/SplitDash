@@ -59,7 +59,7 @@ Open `http://localhost:3000/demo` to explore a sample group before logging in. A
 ### Core features
 
 - **Interactive no-login demo** — explore expenses, splits, balances, and settlements before creating an account.
-- **Trip snapshot and quick navigation** — keep spending totals and jumps to chat, category chart, balances, and expense history in view.
+- **Trip snapshot and quick navigation** — the demo and signed-in dashboards keep active-group spending totals and jumps to chat, category chart, balances, and expense history in view.
 - **Account-owned groups** — sign in to create friends and groups; each account can manage only its own data.
 - **Groups management**
   - Create groups for trips, events, or shared households.
