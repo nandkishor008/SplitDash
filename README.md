@@ -1,28 +1,80 @@
-# SplitDash –  Group Expense Tracker
+# SplitDash — Shared expenses, minus the awkward bit
 
-SplitDash is a full-stack web application that helps groups track shared expenses, split bills using different methods, and see simplified balances between members. 
+SplitDash helps friends, roommates and families track shared expenses, choose how to split each bill, and see who should settle up.
 
 ---
 
-## Live Deployment
-Frontend: https://main.d2ohij8v8olini.amplifyapp.com/
+## Run locally
 
-Backend API: https://splitdash.onrender.com/api
+The frontend and API are developed locally. No AWS or Vercel deployment is needed to run the project.
 
-Source Code: https://github.com/nandkishor008/SplitDash
+1. Install Node.js and make sure MongoDB is available.
+2. In `backend/.env`, set the values your local backend needs:
+
+   ```env
+   MONGO_URI=mongodb://127.0.0.1:27017
+   MONGO_DB_NAME=splitdash_local
+   JWT_SECRET=replace-with-a-local-secret
+   PORT=5000
+   GOOGLE_CLIENT_ID=your-google-oauth-client-id
+   EMAIL_USER=your-mail-account
+   EMAIL_PASS=your-mail-app-password
+   ```
+
+3. In `frontend/.env`, set the local API address and matching Google client ID:
+
+   ```env
+   REACT_APP_API_URL=http://localhost:5000/api
+   REACT_APP_GOOGLE_CLIENT_ID=your-google-oauth-client-id
+   ```
+
+   For local Google sign-in, use the same OAuth web client ID in both files and add `http://localhost:3000` under **Authorized JavaScript origins** for that client in Google Cloud Console. New email sign-ups also need working `EMAIL_USER` and `EMAIL_PASS` settings so the backend can send verification codes.
+
+4. Start the API in one terminal:
+
+   ```sh
+   cd backend
+   npm install
+   npm run dev
+   ```
+
+5. Start the web app in another terminal:
+
+   ```sh
+   cd frontend
+   npm install
+   npm start
+   ```
+
+The web app opens at `http://localhost:3000`. Keep secrets in local `.env` files; do not commit them. For the frontend production bundle, run `npm run build` from `frontend`.
+
+The sign-in token is used to scope friends and groups to the logged-in owner. Anyone with a group link can view its expenses and balances. Links are view-only by default; the owner can explicitly enable adding expenses. Shared guests cannot delete records or change group settings. Treat invite links like keys: anyone they are forwarded to gets the same access.
+
+## Try it without an account
+
+Open `http://localhost:3000/demo` to explore a sample group before logging in. Add expenses by form or chat, try browser voice input, view the category spending chart, filter or export the ledger, and record a settlement; all changes stay in the current page and are discarded when you leave. The demo uses sample data only and doesn't connect to the app's backend or database.
 
 ## Features
 
 ### Core features
 
+- **Interactive no-login demo** — explore expenses, splits, balances, and settlements before creating an account.
+- **Trip snapshot and quick navigation** — keep spending totals and jumps to chat, category chart, balances, and expense history in view.
+- **Account-owned groups** — sign in to create friends and groups; each account can manage only its own data.
 - **Groups management**
   - Create groups for trips, events, or shared households.
   - See member count per group and switch between groups from the sidebar.
+  - Share links start view-only; the owner can explicitly allow guests to add expenses.
+  - Guests cannot delete expenses, record settlements, or change group settings.
 - **Friends management**
   - Add friends with a name and manage them in the left sidebar.
   - Quickly reuse the same friends in multiple groups.
 - **Shared expenses**
   - Add expenses with description, total amount, payer, split type, and participants.
+  - Use the dashboard trip assistant to describe an expense by text or browser voice input; review and confirm before it is saved.
+  - See a visual spending breakdown by expense category.
+  - Categorize expenses and search or filter the group ledger.
+  - Export the visible expense list as CSV.
   - Supports multiple split types:
     - **Equal** – total is divided equally between all selected participants.
     - **Exact** – you manually enter the exact amount each participant should pay.
@@ -41,17 +93,11 @@ Source Code: https://github.com/nandkishor008/SplitDash
 
 ### UI / UX
 
-- **Modern dark dashboard layout**
-  - Sidebar on the left with Friends and Groups.
-  - Main area with group header, cards, and tables.
-- **Responsive design**
-  - Works on desktop and hides sidebar on smaller screens.
-- **Themed styling**
-  - Uses CSS variables for colors: background, accent green, muted text, borders, and danger red.
-  - Cards have a radial-gradient background and subtle box shadow for a premium look.
-- **Scroll styling**
-  - Scrollable sections inside cards and the sidebar.
-  - Custom thin dark scrollbar with rounded thumb for supported browsers.
+- Warm, editorial visual style with a responsive dashboard, motion, and mobile navigation.
+- Conversational trip expense entry with optional browser speech recognition and a category spending chart.
+- An illustrated How It Works guide instead of product screenshots.
+- Shared group links can be view-only or editable.
+- Group balances, expense categories, search, filters and CSV export.
 
 ---
 
@@ -202,28 +248,22 @@ Adjust these to match your actual routes.
 ---
 
 
-## Production Deployment
+## Deployment
 
-### AWS Amplify (Frontend) – LIVE
+The current Vercel URLs are:
 
-Connected to GitHub → Auto-deploys on push
-Build: npm ci && npm run build
-Output: frontend/build
-Domain: https://main.d2ohij8v8olini.amplifyapp.com/
+- Frontend: <https://split-dash-gqnf.vercel.app/>
+- Backend API: <https://split-dash.vercel.app/api>
 
+The frontend production build uses the API URL in `frontend/.env.production`. The backend allows requests from the frontend origin in `backend/src/server.js`.
 
-### Render (Backend) – LIVE
+Configure these environment variables in the Vercel project settings; do not commit their values:
 
-Connected to GitHub → Auto-deploys on push
-Build: npm install
-Start: npm start
-Domain: https://splitdash.onrender.com/api
+- **Backend:** `MONGO_URI` (a MongoDB deployment reachable from Vercel, such as MongoDB Atlas), `MONGO_DB_NAME` (`splitwise_clone` to use the existing application database), `JWT_SECRET`, and `GOOGLE_CLIENT_ID`.
+- **Frontend:** `REACT_APP_GOOGLE_CLIENT_ID`, set to the same web client ID as the backend.
+- **Backend, for email signup:** `EMAIL_USER` and `EMAIL_PASS`.
 
-
-
-
-
-
+The current backend deployment returns a MongoDB connection timeout until `MONGO_URI` is set to a reachable database in Vercel. A local MongoDB address such as `127.0.0.1` cannot be used by the hosted backend. Add `https://split-dash-gqnf.vercel.app` to the Google OAuth client's **Authorized JavaScript origins** as well as any local development origins. After changing Vercel environment variables, redeploy the relevant project.
 
 
 

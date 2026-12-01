@@ -1,20 +1,21 @@
 
 export const simplifyBalances = (balances) => {
-  const net = {};
+  const netCents = {};
 
   Object.entries(balances).forEach(([pair, amount]) => {
     const [from, to] = pair.split("_");
-    if (!net[from]) net[from] = 0;
-    if (!net[to]) net[to] = 0;
-    net[from] -= amount;
-    net[to] += amount;
+    if (!netCents[from]) netCents[from] = 0;
+    if (!netCents[to]) netCents[to] = 0;
+    const cents = Math.round(Number(amount) * 100);
+    netCents[from] -= cents;
+    netCents[to] += cents;
   });
 
   const debtors = [];
   const creditors = [];
-  Object.entries(net).forEach(([userId, val]) => {
-    if (val < 0) debtors.push({ userId, amount: -val });
-    else if (val > 0) creditors.push({ userId, amount: val });
+  Object.entries(netCents).forEach(([userId, cents]) => {
+    if (cents < 0) debtors.push({ userId, cents: -cents });
+    else if (cents > 0) creditors.push({ userId, cents });
   });
 
   const settlements = [];
@@ -23,19 +24,19 @@ export const simplifyBalances = (balances) => {
   while (i < debtors.length && j < creditors.length) {
     const d = debtors[i];
     const c = creditors[j];
-    const settled = Math.min(d.amount, c.amount);
+    const settledCents = Math.min(d.cents, c.cents);
 
     settlements.push({
       from: d.userId,
       to: c.userId,
-      amount: parseFloat(settled.toFixed(2))
+      amount: settledCents / 100
     });
 
-    d.amount -= settled;
-    c.amount -= settled;
+    d.cents -= settledCents;
+    c.cents -= settledCents;
 
-    if (d.amount === 0) i++;
-    if (c.amount === 0) j++;
+    if (d.cents === 0) i++;
+    if (c.cents === 0) j++;
   }
 
   return settlements;

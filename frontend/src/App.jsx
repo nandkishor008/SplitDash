@@ -8,6 +8,7 @@ import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
 import LandingPage from "./pages/LandingPage";
 import SharedGroupPage from "./pages/SharedGroupPage";
+import DemoDashboardPage from "./pages/DemoDashboardPage";
 
 // Public Pages
 import AboutPage from "./pages/public/AboutPage";      
@@ -85,6 +86,7 @@ const App = () => {
           )
         } />
 
+        <Route path="/demo" element={<DemoDashboardPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/how-it-works" element={<HowItWorksPage />} />
         <Route path="/blog" element={<BlogPage />} />

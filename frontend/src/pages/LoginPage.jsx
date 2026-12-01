@@ -3,197 +3,253 @@ import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import axiosClient from "../api/axiosClient";
 import { trackEvent } from "../analytics";
+import { GoogleLogin } from "@react-oauth/google";
 
-const blockedDomains = ["example.com", "test.com", "fake.com", "mail.com", "temp.com", "demo.com"];
+// 🛑 BLOCK TRASH DOMAINS
+const disposableDomains = ["temp-mail.org", "mailinator.com", "yopmail.com", "fake.com", "test.com", "example.com"];
 
-function isValidEmail(email) {
-  if (!email.includes("@")) return false;
-  const domain = email.split("@")[1]?.toLowerCase();
-  if (!domain) return false;
-  if (blockedDomains.includes(domain)) return false;
+const isValidRealEmail = (email) => {
   const regex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-  return regex.test(email);
-}
+  if (!regex.test(email)) return false;
+  const domain = email.split("@")[1].toLowerCase();
+  return !disposableDomains.includes(domain);
+};
+
+const getAuthErrorMessage = (error, fallback) => {
+  if (error.response?.data?.message) return error.response.data.message;
+  if (!error.response) return "Can’t reach the local SplitDash API. Start the backend and try again.";
+  return fallback;
+};
 
 const LoginPage = ({ onLoggedIn, onClose }) => {
+  // 🔹 STATE: "auth" (Login/Signup) or "verify" (OTP Screen)
+  const [step, setStep] = useState("auth");
+  const [isLoginMode, setIsLoginMode] = useState(true);
+
+  // Form Data
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
 
   const handleClose = () => {
-    if (onClose) {
-      onClose();
-    } else {
-      navigate("/"); 
-    }
+    if (onClose) onClose();
+    else navigate("/");
   };
 
-  const handleLogin = async (e) => {
+  // 🔹 1. HANDLE AUTH SUBMIT (Login or Signup Request)
+  const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
-    if (!name.trim()) {
-      setError("Please enter your name.");
-      trackEvent("login_failed", "auth", "Missing name");
+    if (!isValidRealEmail(email)) {
+      setError("Please enter a valid, real email address.");
       return;
     }
-
-    if (!isValidEmail(email)) {
-      setError("Please enter a real email address.");
-      trackEvent("login_failed", "auth", "Invalid email");
+    if (password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+    if (!isLoginMode && !name.trim()) {
+      setError("Please enter your name.");
       return;
     }
 
     setLoading(true);
 
     try {
-      trackEvent("login_attempt", "auth", "Login form submitted");
-      
-      const res = await axiosClient.post("/login", { name, email });
-      
-      trackEvent("login", "auth", "User logged in successfully");
-      
-      if (onLoggedIn) {
-        onLoggedIn(res.data);
+      if (isLoginMode) {
+        // --- REAL LOGIN FLOW ---
+        // Verify user & password directly
+        const res = await axiosClient.post("/auth/login", { email, password });
+        trackEvent("login", "auth", "Success");
+        if (onLoggedIn) onLoggedIn({ ...res.data.user, token: res.data.token });
+      } else {
+        // --- REAL SIGNUP FLOW ---
+        // Request backend to create temp user & send OTP email
+        await axiosClient.post("/auth/signup", { name, email, password });
+
+        setLoading(false);
+        setStep("verify"); // <--- SWAP TO OTP SCREEN
+        trackEvent("signup_init", "auth", "OTP Sent");
       }
     } catch (err) {
-      console.error("Login failed:", err);
-      setError("Server error. Please try again in a moment.");
-      trackEvent("login_failed", "auth", "Server error");
-    } finally {
+      console.error("Auth Error:", err);
+      // Show error from backend (e.g. "User already exists" or "Invalid credentials")
+      setError(getAuthErrorMessage(err, "Authentication failed."));
       setLoading(false);
     }
   };
 
+  const handleGoogleError = () => {
+    setError("Google sign-in isn't authorized for this local address. Add http://localhost:3000 to your Google OAuth client's authorized JavaScript origins, then restart the frontend.");
+  };
+
+  // 🔹 2. HANDLE OTP SUBMIT (Real Verification)
+  const handleVerifySubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+
+    try {
+      // --- VERIFY EMAIL FLOW ---
+      // Send the code entered by user to the backend
+      const res = await axiosClient.post("/auth/verify-email", { email, otp });
+
+      // If backend says OK, it sends back the user & token
+      trackEvent("signup_complete", "auth", "Verified");
+
+      if (onLoggedIn) onLoggedIn({ ...res.data.user, token: res.data.token });
+
+    } catch (err) {
+      console.error("Verification Error:", err);
+      setError(getAuthErrorMessage(err, "Invalid code. Please check your email."));
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSuccess = async (credentialResponse) => {
+    try {
+      const credential = credentialResponse.credential;
+      if (!credential) {
+        setError("Google sign-in didn’t return a credential. Please try again.");
+        return;
+      }
+      const res = await axiosClient.post("/auth/google", { token: credential });
+      trackEvent("login_google", "auth", "Success");
+      if (onLoggedIn) onLoggedIn({ ...res.data.user, token: res.data.token });
+    } catch (err) {
+      console.error("Google Login Error:", err);
+      setError(getAuthErrorMessage(err, "Google sign-in failed. Please try again."));
+    }
+  };
+
   return (
-    // 1. OVERLAY (Dark & Blurred)
-    <div style={{ 
-      position: "fixed", top: 0, left: 0, width: "100%", height: "100%", 
-      background: "rgba(0, 0, 0, 0.7)", 
-      backdropFilter: "blur(5px)",     
-      display: "flex", justifyContent: "center", alignItems: "center",
-      zIndex: 1000,
-      padding: "20px"
-    }}>
-      
-      
-      <motion.div 
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        transition={{ duration: 0.2 }}
-        style={{ 
-          background: "#0f0f11", 
-          padding: "40px", 
-          borderRadius: "20px", 
-          width: "100%", maxWidth: "420px",
-          border: "1px solid rgba(255,255,255,0.1)", 
-          boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5)",
-          position: "relative",
-          textAlign: "left" 
-        }}
+    <div className="login-overlay">
+
+      <motion.div
+        className="login-modal"
+        layout
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
       >
-        {/* CLOSE BUTTON (X) */}
-        <button 
-          onClick={handleClose} 
-          style={{
-            position: "absolute", top: "20px", right: "20px",
-            background: "transparent", border: "none", color: "#666",
-            fontSize: "1.5rem", cursor: "pointer", lineHeight: "1"
-          }}
-        >
-          ✕
-        </button>
+        <button onClick={handleClose} style={closeBtnStyle}>✕</button>
 
-        <h2 style={{ color: "white", fontSize: "1.8rem", marginBottom: "10px", fontWeight: "bold", marginTop: 0 }}>
-          Welcome to SplitDash
-        </h2>
-        <p style={{ color: "#888", marginBottom: "30px", fontSize: "0.95rem", lineHeight: "1.5" }}>
-          Split expenses with friends. No passwords. No friction.
-        </p>
-
-        {/* FORM */}
-        <form onSubmit={handleLogin}>
-          
-          <div style={{ marginBottom: "20px" }}>
-            <label style={{ display: "block", color: "#ccc", marginBottom: "8px", fontSize: "0.9rem" }}>Your name</label>
-            <input 
-              type="text" 
-              placeholder="Your full name" 
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={loading}
-              style={{
-                width: "100%", padding: "14px", borderRadius: "10px",
-                background: "#18181b", 
-                border: "1px solid #3f3f46",
-                color: "white", fontSize: "1rem", outline: "none",
-                boxSizing: "border-box"
-              }}
-              onFocus={(e) => e.target.style.borderColor = "#22c55e"}
-              onBlur={(e) => e.target.style.borderColor = "#3f3f46"}
-            />
-          </div>
-
-          {/* EMAIL INPUT */}
-          <div style={{ marginBottom: "30px" }}>
-            <label style={{ display: "block", color: "#ccc", marginBottom: "8px", fontSize: "0.9rem" }}>Your email</label>
-            <input 
-              type="text"
-              placeholder="you@gmail.com" 
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={loading}
-              style={{
-                width: "100%", padding: "14px", borderRadius: "10px",
-                background: "#18181b", 
-                border: "1px solid #3f3f46",
-                color: "white", fontSize: "1rem", outline: "none",
-                boxSizing: "border-box"
-              }}
-              onFocus={(e) => e.target.style.borderColor = "#22c55e"}
-              onBlur={(e) => e.target.style.borderColor = "#3f3f46"}
-            />
-          </div>
-
-          {error && (
-            <div style={{ 
-              background: "rgba(239, 68, 68, 0.1)", color: "#ef4444", 
-              padding: "12px", borderRadius: "8px", marginBottom: "20px", 
-              fontSize: "0.9rem", border: "1px solid rgba(239, 68, 68, 0.2)" 
-            }}>
-              {error}
-            </div>
-          )}
-
-          {/* GREEN BUTTON */}
-          <button 
-            type="submit"
-            disabled={loading}
-            className="cta-btn"
-            style={{
-              width: "100%", padding: "14px", borderRadius: "10px",
-              background: loading ? "#3f3f46" : "#22c55e", 
-              color: loading ? "#888" : "black", 
-              fontWeight: "bold", fontSize: "1rem",
-              border: "none", cursor: loading ? "not-allowed" : "pointer", 
-              transition: "opacity 0.2s"
-            }}
+        {/* 🔄 STEP 1: LOGIN / SIGNUP FORM */}
+        {step === "auth" && (
+          <motion.div
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            transition={{ duration: 0.3 }}
           >
-            {loading ? "Signing you in..." : "Continue →"}
-          </button>
-        </form>
-        
-        {/* FOOTER */}
-        <p style={{ textAlign: "center", color: "#555", fontSize: "0.8rem", marginTop: "25px", marginBottom: 0 }}>
-          No spam. No ads. No tracking. Ever.
-        </p>
+            <h2 style={headerStyle}>{isLoginMode ? "Welcome back" : "Create Account"}</h2>
+            <p style={subHeaderStyle}>
+              {isLoginMode ? "Login to your dashboard" : "Real email required for verification."}
+            </p>
+
+            <div style={{ display: "flex", justifyContent: "center", marginBottom: "25px" }}>
+                <GoogleLogin onSuccess={handleGoogleSuccess} onError={handleGoogleError} theme="outline" shape="rectangular" size="large" width="340" />
+            </div>
+
+            <div style={dividerStyle}>
+                <div style={lineStyle}></div>
+                <span style={{ color: "#52525b", fontSize: "0.8rem", fontWeight: "600" }}>OR EMAIL</span>
+                <div style={lineStyle}></div>
+            </div>
+
+            <form onSubmit={handleAuthSubmit}>
+              {!isLoginMode && (
+                <div style={{ marginBottom: "15px" }}>
+                  <input type="text" placeholder="Full Name" value={name} onChange={(e) => setName(e.target.value)} style={inputStyle} />
+                </div>
+              )}
+              <div style={{ marginBottom: "15px" }}>
+                <input type="email" placeholder="Email Address" value={email} onChange={(e) => setEmail(e.target.value)} style={inputStyle} />
+              </div>
+              <div style={{ marginBottom: "25px" }}>
+                <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} style={inputStyle} />
+              </div>
+
+              {error && <div style={errorStyle}>{error}</div>}
+
+              <button type="submit" disabled={loading} style={buttonStyle}>
+                {loading ? "Processing..." : (isLoginMode ? "Sign In" : "Send Verification Code")}
+              </button>
+            </form>
+
+            <p style={toggleTextStyle}>
+              {isLoginMode ? "No account? " : "Have an account? "}
+              <button onClick={() => setIsLoginMode(!isLoginMode)} style={linkBtnStyle}>
+                {isLoginMode ? "Sign up" : "Log in"}
+              </button>
+            </p>
+          </motion.div>
+        )}
+
+        {/* 📧 STEP 2: VERIFICATION SCREEN */}
+        {step === "verify" && (
+          <motion.div
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.3 }}
+          >
+            {/* Back Arrow SVG */}
+            <button onClick={() => setStep("auth")} style={{ ...linkBtnStyle, marginBottom: "20px", display: "flex", alignItems: "center", gap: "8px", fontSize: "0.9rem" }}>
+               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+               Back to details
+            </button>
+
+            <h2 style={headerStyle}>Check your inbox</h2>
+            <p style={subHeaderStyle}>
+              We sent a 6-digit code to <br/>
+              <span style={{color: "var(--ink)", fontWeight: "bold"}}>{email}</span>
+            </p>
+
+            <form onSubmit={handleVerifySubmit}>
+              <div style={{ marginBottom: "25px" }}>
+                <input
+                  type="text"
+                  placeholder="123456"
+                  maxLength="6"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))}
+                  style={{ ...inputStyle, textAlign: "center", letterSpacing: "8px", fontSize: "1.5rem", fontWeight: "bold" }}
+                />
+              </div>
+
+              {error && <div style={errorStyle}>{error}</div>}
+
+              <button type="submit" disabled={loading} style={buttonStyle}>
+                {loading ? "Verifying..." : "Verify & Login"}
+              </button>
+            </form>
+
+            <p style={{ textAlign: "center", marginTop: "20px", color: "#71717a", fontSize: "0.85rem" }}>
+              Didn't receive it? <button style={linkBtnStyle}>Resend in 30s</button>
+            </p>
+          </motion.div>
+        )}
 
       </motion.div>
     </div>
   );
 };
+
+// --- STYLES ---
+const headerStyle = { color: "var(--ink)", fontSize: "1.8rem", marginBottom: "10px", fontWeight: "600", marginTop: 0 };
+const subHeaderStyle = { color: "var(--ink-soft)", marginBottom: "26px", fontSize: "0.85rem", lineHeight: "1.6" };
+const inputStyle = { width: "100%", padding: "12px 13px", borderRadius: "8px", background: "#fffefa", border: "1px solid #e4e0d5", color: "#1d3029", fontSize: "0.9rem", outline: "none", boxSizing: "border-box" };
+const buttonStyle = { width: "100%", padding: "13px", borderRadius: "8px", background: "#244a3a", color: "#fffefa", fontWeight: "700", fontSize: "0.9rem", border: "1px solid #244a3a", cursor: "pointer", transition: "all 0.2s" };
+const closeBtnStyle = { position: "absolute", top: "15px", right: "15px", width: "30px", height: "30px", display: "grid", placeItems: "center", background: "transparent", border: "1px solid #e4e0d5", borderRadius: "7px", color: "#8b8b7d", fontSize: "1rem", cursor: "pointer" };
+const dividerStyle = { display: "flex", alignItems: "center", gap: "12px", marginBottom: "22px" };
+const lineStyle = { flex: 1, height: "1px", background: "#e4e0d5" };
+const errorStyle = { background: "#f3e7df", color: "#984d36", padding: "10px 12px", borderRadius: "8px", marginBottom: "16px", fontSize: "0.78rem", border: "1px solid #e7c8b9" };
+const toggleTextStyle = { textAlign: "center", marginTop: "20px", color: "#8b8b7d", fontSize: "0.78rem" };
+const linkBtnStyle = { background: "none", border: "none", color: "#244a3a", cursor: "pointer", fontWeight: "800", fontSize: "0.78rem", padding: 0 };
 
 export default LoginPage;

@@ -1,65 +1,39 @@
 import React from "react";
+import { ArrowDown, LogOut, Sparkles } from "lucide-react";
 
-const Navbar = ({ currentGroupName, owner, onLogout }) => {
+const Navbar = ({ currentGroupName, owner, onLogout, isShared }) => {
   const initials = owner?.name
     ?.split(" ")
-    .map((p) => p[0]?.toUpperCase())
+    .map((part) => part[0]?.toUpperCase())
     .join("")
     .slice(0, 2);
 
   return (
-    <div className="navbar">
-      <div>
-        <div className="navbar-title">
-          {currentGroupName || "Your expense dashboard"}
-        </div>
-        {/* ADDED mobile-hide class */}
-        <div className="navbar-sub mobile-hide">
-          Track groups, expenses, and simplified balances in one place.
-        </div>
+    <header className="dashboard-topbar">
+      <div className="dashboard-breadcrumb">
+        <span className="breadcrumb-root">Your space</span>
+        <span className="breadcrumb-separator">/</span>
+        <span className="breadcrumb-current">{currentGroupName || (isShared ? "Shared group" : "Overview")}</span>
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-        <div className="balance-badge">Live balance view</div>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "0.4rem",
-            padding: "0.3rem 0.6rem",
-            borderRadius: "999px",
-            background: "#020617",
-            border: "1px solid #334155",
-            fontSize: "0.85rem"
-          }}
-        >
-          <div
-            style={{
-              width: 26,
-              height: 26,
-              borderRadius: "999px",
-              background: "#22c55e",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#022c22",
-              fontWeight: 700
-            }}
-          >
-            {initials}
+      <div className="topbar-actions">
+        <span className="sync-status"><span /> Up to date</span>
+        {owner?.name && (
+          <div className="profile-chip">
+            <span className="profile-avatar">{initials}</span>
+            <span className="profile-name">{owner.name}</span>
+            <ArrowDown size={13} />
           </div>
-          <span>{owner?.name}</span>
-        </div>
+        )}
         {onLogout && (
-          <button
-            className="btn btn-secondary"
-            style={{ padding: "0.35rem 0.8rem", fontSize: "0.8rem" }}
-            onClick={onLogout}
-          >
-            Logout
+          <button type="button" className="logout-button" onClick={onLogout} aria-label="Log out">
+            <LogOut size={15} /><span>Log out</span>
           </button>
         )}
+        {isShared && (
+          <span className="shared-view-badge"><Sparkles size={14} /> Shared with you</span>
+        )}
       </div>
-    </div>
+    </header>
   );
 };
 

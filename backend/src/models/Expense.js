@@ -26,6 +26,11 @@ const expenseSchema = new mongoose.Schema(
       required: true
     },
     totalAmount: { type: Number, required: true },
+    category: {
+      type: String,
+      enum: ["food", "transport", "stay", "shopping", "activities", "other", "settlement"],
+      default: "other"
+    },
     splitType: {
       type: String,
       enum: ["EQUAL", "EXACT", "PERCENT"],

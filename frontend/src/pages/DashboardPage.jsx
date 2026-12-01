@@ -1,6 +1,6 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useMemo } from "react";
 import axiosClient from "../api/axiosClient";
-import { FaBars } from "react-icons/fa"; 
+import { ArrowUpRight, Menu, Plus, ReceiptText, UsersRound } from "lucide-react";
 
 import Navbar from "../components/Navbar";
 import Sidebar from "../components/Sidebar";
@@ -9,30 +9,47 @@ import ExpenseForm from "../components/ExpenseForm";
 import ExpenseTable from "../components/ExpenseTable";
 import BalanceSummary from "../components/BalanceSummary";
 import SettleModal from "../components/SettleModal";
+import ExpenseInsights from "../components/ExpenseInsights";
+import TripAssistant from "../components/TripAssistant";
 
 const DashboardPage = ({ owner, onLogout, sharedGroup, isShared }) => {
   const [currentGroup, setCurrentGroup] = useState(sharedGroup || null);
   const [expenses, setExpenses] = useState([]);
   const [balances, setBalances] = useState({ simplified: [], perUser: [], pairwise: {} });
   const [friends, setFriends] = useState([]);
-
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [showExpenseModal, setShowExpenseModal] = useState(false);
   const canEdit = !isShared || (currentGroup?.sharePermission === 'editor');
   const activeUsers = isShared && currentGroup ? currentGroup.members : friends;
+  const totalSpend = useMemo(() => expenses.reduce((sum, expense) => {
+    if (expense.category === "settlement" || expense.description === "Settle up" || expense.description?.startsWith("Settlement payment")) return sum;
+    return sum + (Number(expense.totalAmount || expense.amount) || 0);
+  }, 0), [expenses]);
 
   const fetchGroupData = useCallback(async (group) => {
     if (!group?._id) return;
     try {
+      setLoadError("");
+      const shareConfig = isShared && group.shareToken
+        ? { headers: { "X-Group-Share-Token": group.shareToken } }
+        : undefined;
+      const groupRequest = isShared
+        ? axiosClient.get(`/groups/share/${group.shareToken}`)
+        : axiosClient.get(`/groups/${group._id}`);
       const [eRes, bRes, gRes] = await Promise.all([
-        axiosClient.get(`/expenses/group/${group._id}`),
-        axiosClient.get(`/balances/group/${group._id}`),
-        axiosClient.get(`/groups/${group._id}`),
+        axiosClient.get(`/expenses/group/${group._id}`, shareConfig),
+        axiosClient.get(`/balances/group/${group._id}`, shareConfig),
+        groupRequest,
       ]);
       setExpenses(eRes.data);
       setBalances(bRes.data);
       setCurrentGroup(gRes.data);
-    } catch (error) { console.error(error); }
-  }, []);
+    } catch (error) {
+      console.error(error);
+      setLoadError("We couldn’t load this group right now. Try selecting it again.");
+    }
+  }, [isShared]);
 
   useEffect(() => {
     if (sharedGroup?._id) fetchGroupData(sharedGroup);
@@ -40,6 +57,7 @@ const DashboardPage = ({ owner, onLogout, sharedGroup, isShared }) => {
 
   const handleGroupSelected = (group) => {
     if (isShared) return;
+    setCurrentGroup(group);
     fetchGroupData(group).catch(console.error);
     setMobileOpen(false); 
   };
@@ -55,11 +73,11 @@ const DashboardPage = ({ owner, onLogout, sharedGroup, isShared }) => {
       
       {!isShared && (
         <div className="mobile-header">
-           <button className="menu-btn" onClick={() => setMobileOpen(true)}>
-             <FaBars />
+           <button className="menu-btn" onClick={() => setMobileOpen(true)} aria-label="Open menu">
+             <Menu size={19} />
            </button>
-           <div className="mobile-logo">SplitDash</div>
-           <div style={{ width: 24 }}></div>
+           <div className="mobile-logo"><span className="brand-mark">s.</span> splitdash</div>
+           <span className="mobile-header-spacer" />
         </div>
       )}
 
@@ -68,6 +86,7 @@ const DashboardPage = ({ owner, onLogout, sharedGroup, isShared }) => {
           owner={owner}
           onGroupSelected={handleGroupSelected}
           onFriendsLoaded={setFriends}
+          currentGroupId={currentGroup?._id}
           mobileOpen={mobileOpen}
           setMobileOpen={setMobileOpen}
         />
@@ -76,8 +95,50 @@ const DashboardPage = ({ owner, onLogout, sharedGroup, isShared }) => {
       <main className="main-area">
         <Navbar currentGroupName={currentGroup?.name} owner={owner} onLogout={onLogout} isShared={isShared} />
 
+        {loadError && <div className="dashboard-error" role="alert">{loadError}</div>}
+        {!isShared && (
+          <section className="dashboard-welcome">
+            <div>
+              <span className="eyebrow">{new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric" }).format(new Date())}</span>
+              <h1>Good to see you, {owner?.name?.split(" ")[0] || "friend"}.</h1>
+              <p>Here’s the shape of your shared spending.</p>
+            </div>
+            {currentGroup && canEdit && (
+              <button type="button" className="button-primary" onClick={() => setShowExpenseModal(true)}>
+                <Plus size={16} /> Add expense <ArrowUpRight size={15} />
+              </button>
+            )}
+          </section>
+        )}
+
         {currentGroup ? (
           <>
+            {!isShared && (
+              <section className="dashboard-stat-row" aria-label="Group overview">
+                <article className="dashboard-stat">
+                  <span className="dashboard-stat-icon stat-icon-green"><ReceiptText size={17} /></span>
+                  <span className="dashboard-stat-label">SHARED SPENDING</span>
+                  <strong>₹{totalSpend.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                  <small>Across {expenses.filter((expense) => expense.category !== "settlement" && !expense.description?.startsWith("Settlement payment")).length} expenses</small>
+                </article>
+                <article className="dashboard-stat">
+                  <span className="dashboard-stat-icon stat-icon-blue"><UsersRound size={17} /></span>
+                  <span className="dashboard-stat-label">IN THIS GROUP</span>
+                  <strong>{currentGroup.members?.length || 0} people</strong>
+                  <small>{currentGroup.name}</small>
+                </article>
+                <article className="dashboard-stat dashboard-stat-note">
+                  <div className="stat-note-avatars">
+                    {(currentGroup.members || []).slice(0, 4).map((member, index) => (
+                      <span className={`friend-avatar avatar-${index % 5}`} key={member._id || String(member)}>{member.name?.slice(0, 1)?.toUpperCase() || "?"}</span>
+                    ))}
+                    {(currentGroup.members || []).length > 4 && <span className="avatar-overflow">+{currentGroup.members.length - 4}</span>}
+                  </div>
+                  <strong>{balances.simplified?.length ? `${balances.simplified.length} balances to settle` : "Everyone’s settled"}</strong>
+                  <small>{balances.simplified?.length ? "The latest picture, all in one place." : "A good place to be."}</small>
+                </article>
+              </section>
+            )}
             <GroupCard 
               group={currentGroup} 
               balances={balances} 
@@ -85,13 +146,16 @@ const DashboardPage = ({ owner, onLogout, sharedGroup, isShared }) => {
               onGroupUpdated={(g) => setCurrentGroup(g)} 
               expenses={expenses} 
             />
-            
+
             {/* 1. Add Expense Form (Visible if Owner OR Editor) */}
             {canEdit && (
                 <ExpenseForm 
                   group={currentGroup} 
                   users={activeUsers} 
+                  shareToken={isShared ? currentGroup.shareToken : undefined}
                   onExpenseAdded={handleExpenseAdded} 
+                  open={showExpenseModal}
+                  onOpenChange={setShowExpenseModal}
                 />
             )}
 
@@ -114,10 +178,23 @@ const DashboardPage = ({ owner, onLogout, sharedGroup, isShared }) => {
             />
           </>
         ) : (
-          <div className="card">
-            <div className="card-title">No group selected</div>
-            <div className="card-sub">Open the menu to create a group or add friends.</div>
+          <div className="dashboard-empty">
+            <span className="empty-illustration"><UsersRound size={30} /></span>
+            <span className="eyebrow">A LITTLE SPACE FOR EVERYONE</span>
+            <h2>No group yet.</h2>
+            <p>Create a group for the next trip, shared home or dinner. Add expenses as they happen and see the balance take shape.</p>
+            {!isShared && <button type="button" className="button-primary" onClick={() => setMobileOpen(true)}>Open your groups <ArrowUpRight size={15} /></button>}
           </div>
+        )}
+        {!isShared && (
+          <>
+            <ExpenseInsights expenses={expenses} />
+            <TripAssistant
+              group={currentGroup}
+              users={activeUsers}
+              onExpenseAdded={handleExpenseAdded}
+            />
+          </>
         )}
       </main>
     </div>

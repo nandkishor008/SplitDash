@@ -1,245 +1,226 @@
-import React, { useState } from "react";
-import { motion } from "framer-motion";
+import React from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
-import { 
-  FaBolt, 
-  FaBalanceScale, 
-  FaLink, 
-  FaMobileAlt, 
-  FaLock, 
-  FaShieldAlt, 
-  FaGlobe, 
-  FaHome, 
-  FaPlane, 
-  FaGlassCheers,
-  FaArrowRight
-} from "react-icons/fa";
-
-import productShot from "../assets/product.png"; 
+import {
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  CircleHelp,
+  CreditCard,
+  Heart,
+  House,
+  Plane,
+  ReceiptText,
+  ShieldCheck,
+  UsersRound,
+  Utensils,
+} from "lucide-react";
 import NavbarPublic from "../components/NavbarPublic";
 import FooterPublic from "../components/FooterPublic";
 
+const photo = (id, width = 900) =>
+  `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=82`;
 
-const FloatingOrb = ({ size, x, y, delay, color }) => (
-  <motion.div
-    className="orb"
-    style={{ width: size, height: size, left: x, top: y, background: color, position: "absolute", borderRadius: "50%", filter: "blur(80px)", opacity: 0.5, zIndex: 0 }}
-    animate={{ y: [0, -30, 0], x: [0, 20, 0] }}
-    transition={{ duration: 10, repeat: Infinity, ease: "easeInOut", delay }}
-  />
-);
+const features = [
+  {
+    icon: <ReceiptText size={20} />,
+    number: "01",
+    title: "Add it while it’s fresh",
+    body: "Add a bill in the form or describe it by chat and voice. The assistant asks for missing details and lets you review before saving.",
+  },
+  {
+    icon: <UsersRound size={20} />,
+    number: "02",
+    title: "See where it goes",
+    body: "A clear category chart shows how trip spending adds up. Split evenly, by exact amount or by percentage.",
+  },
+  {
+    icon: <Heart size={20} />,
+    number: "03",
+    title: "Keep things easy",
+    body: "Everyone can see the running balance. Settle when you’re ready, without the spreadsheet.",
+  },
+];
 
-
-const TrustBadge = ({ icon, text }) => (
-  <div style={{ display: "flex", alignItems: "center", gap: "10px", background: "rgba(255,255,255,0.03)", padding: "10px 20px", borderRadius: "30px", border: "1px solid rgba(255,255,255,0.1)" }}>
-    <span style={{ fontSize: "1.1rem", color: "#22c55e" }}>{icon}</span>
-    <span style={{ color: "#ccc", fontSize: "0.9rem", fontWeight: "500" }}>{text}</span>
-  </div>
-);
-
-// Feature Cards
-const FeatureCard = ({ icon, title, desc, delay }) => (
-  <motion.div 
-    initial={{ opacity: 0, y: 20 }}
-    whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true }}
-    transition={{ delay }}
-    style={{ background: "rgba(255,255,255,0.03)", padding: "30px", borderRadius: "20px", border: "1px solid rgba(255,255,255,0.05)", textAlign: "left" }}
-  >
-    <div style={{ fontSize: "2rem", marginBottom: "20px", color: "#38bdf8" }}>{icon}</div>
-    <h3 style={{ fontSize: "1.3rem", fontWeight: "bold", marginBottom: "10px" }}>{title}</h3>
-    <p style={{ color: "#888", lineHeight: "1.6" }}>{desc}</p>
-  </motion.div>
-);
-
-// Use Case Cards
-const UseCaseCard = ({ icon, title, items }) => (
-  <div style={{ background: "linear-gradient(145deg, rgba(255,255,255,0.05), transparent)", padding: "30px", borderRadius: "20px", border: "1px solid rgba(255,255,255,0.1)" }}>
-    <div style={{ fontSize: "2.5rem", marginBottom: "20px", color: "#a855f7" }}>{icon}</div>
-    <h3 style={{ fontSize: "1.5rem", marginBottom: "20px" }}>{title}</h3>
-    <ul style={{ listStyle: "none", padding: 0, color: "#aaa", lineHeight: "2.2" }}>
-      {items.map((item, i) => (
-        <li key={i} style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <span style={{ color: "#475569", fontSize: "0.6rem" }}>●</span> {item}
-        </li>
-      ))}
-    </ul>
-  </div>
-);
-
-const FAQItem = ({ question, answer }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  return (
-    <div style={{ borderBottom: "1px solid rgba(255,255,255,0.1)", padding: "20px 0" }}>
-      <div 
-        onClick={() => setIsOpen(!isOpen)} 
-        style={{ display: "flex", justifyContent: "space-between", cursor: "pointer", fontSize: "1.1rem", fontWeight: "500" }}
-      >
-        {question}
-        <span style={{ color: "#38bdf8" }}>{isOpen ? "−" : "+"}</span>
-      </div>
-      {isOpen && <p style={{ color: "#888", marginTop: "10px", lineHeight: "1.6" }}>{answer}</p>}
-    </div>
-  );
-};
+const moments = [
+  {
+    title: "The long weekend",
+    label: "TRIPS",
+    image: photo("photo-1501785888041-af3ef285b470", 900),
+    icon: <Plane size={16} />,
+  },
+  {
+    title: "The shared kitchen",
+    label: "ROOMMATES",
+    image: photo("photo-1522771739844-6a9f6d5f14af", 900),
+    icon: <House size={16} />,
+  },
+  {
+    title: "The dinner that ran late",
+    label: "EVERYDAY",
+    image: photo("photo-1528605248644-14dd04022da1", 900),
+    icon: <Utensils size={16} />,
+  },
+];
 
 const LandingPage = () => {
+  const reduceMotion = useReducedMotion();
+  const reveal = {
+    initial: reduceMotion ? false : { opacity: 0, y: 18 },
+    whileInView: { opacity: 1, y: 0 },
+    viewport: { once: true, amount: 0.18 },
+    transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] },
+  };
+
   return (
     <>
       <Helmet>
-        <title>SplitDash - Free Bill Splitter & Group Expense Manager</title>
-        <meta name="description" content="Split expenses with friends, roommates, and groups. The best free alternative to Splitwise in India. No ads, no daily limits." />
+        <title>SplitDash — Shared expenses, minus the awkward bit</title>
+        <meta name="description" content="Keep track of shared expenses with friends, family and roommates. Add costs by chat or voice, see spending charts, split bills and settle up." />
         <link rel="canonical" href="https://splitdash.app/" />
       </Helmet>
 
-      <div className="landing-pro" style={{ position: "relative", overflow: "hidden", minHeight: "100vh", background: "#0f0f11", color: "white" }}>
+      <div className="site-shell">
         <NavbarPublic />
-        <FloatingOrb size={300} x="10%" y="10%" delay={0} color="radial-gradient(circle, #22c55e, transparent)" />
-        <FloatingOrb size={250} x="70%" y="20%" delay={2} color="radial-gradient(circle, #3b82f6, transparent)" />
 
-        {/* 1. HERO SECTION  */}
-        <div className="hero-pro" style={{ textAlign: "center", paddingTop: "160px", paddingBottom: "80px", position: "relative", zIndex: 2, paddingLeft: "20px", paddingRight: "20px" }}>
-          
-          <motion.h1 
-            initial={{ opacity: 0, y: 20 }} 
-            animate={{ opacity: 1, y: 0 }} 
-            transition={{ duration: 0.8 }}
-            style={{ 
-              /* 👇 UPDATED: Responsive Font Size using clamp() */
-              fontSize: "clamp(2.5rem, 6vw, 4.5rem)", 
-              fontWeight: "800", 
-              background: "linear-gradient(to right, #fff, #aaa)", 
-              WebkitBackgroundClip: "text", 
-              WebkitTextFillColor: "transparent", 
-              margin: "0 auto 20px", 
-              maxWidth: "800px", 
-              lineHeight: "1.1" 
-            }}
-          >
-            Split expenses without the headache.
-          </motion.h1>
-
-          <motion.p 
-            initial={{ opacity: 0 }} 
-            animate={{ opacity: 1 }} 
-            transition={{ delay: 0.3 }}
-            style={{ fontSize: "1.2rem", color: "#888", maxWidth: "600px", margin: "0 auto 40px" }}
-          >
-            The modern way to track shared bills for trips, roommates & teams. <br/>
-            <span style={{ color: "#ccc" }}>Free. Secure. No Ads.</span>
-          </motion.p>
-
-          <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.5 }}>
-            <Link to="/login">
-              <button className="cta-btn" style={{ padding: "16px 40px", fontSize: "1.1rem", borderRadius: "50px", border: "none", background: "linear-gradient(135deg, #22c55e, #16a34a)", color: "white", fontWeight: "bold", cursor: "pointer", boxShadow: "0 10px 30px rgba(34, 197, 94, 0.3)" }}>
-                Start Splitting for Free <FaArrowRight style={{ marginLeft: "8px", verticalAlign: "middle" }}/>
-              </button>
-            </Link>
-          </motion.div>
-        </div>
-
-        {/* 2. TRUST STRIP */}
-        <div style={{ display: "flex", justifyContent: "center", gap: "20px", flexWrap: "wrap", padding: "0 20px", marginBottom: "80px", position: "relative", zIndex: 2 }}>
-          <TrustBadge icon={<FaLock />} text="No Bank Access Required" />
-          <TrustBadge icon={<FaShieldAlt />} text="Google Secure Login" />
-          <TrustBadge icon={<FaGlobe />} text="Available Globally" />
-        </div>
-
-        {/* 3. PRODUCT SHOT */}
-        <section className="product-preview" style={{ textAlign: "center", padding: "0 20px", marginBottom: "160px" }}>
-          <h2 style={{ fontSize: "2.5rem", marginBottom: "10px", fontWeight: "bold" }}>See SplitDash in action</h2>
-          <p style={{ color: "#888", fontSize: "1.1rem", marginBottom: "40px" }}>
-            Everything you need to manage group expenses — in one clean dashboard.
-          </p>
-           <div style={{ 
-                        background: "rgba(255,255,255,0.03)", padding: "20px", borderRadius: "24px", 
-                        border: "none", 
-                        boxShadow: "0 30px 80px -20px rgba(56, 189, 248, 0.2)", 
-                        display: "inline-block", marginBottom: "80px", maxWidth: "100%"
-                      }}>
-                        <img src={productShot} alt="Full SplitDash Dashboard" style={{ maxWidth: "100%", borderRadius: "16px", boxShadow: "0 10px 30px rgba(0,0,0,0.3)" }} />
-                      </div>
-        </section>
-
-        {/* 4. FEATURES GRID */}
-        <div style={{ maxWidth: "1100px", margin: "0 auto 160px", padding: "0 20px" }}>
-          <div style={{ textAlign: "center", marginBottom: "60px" }}>
-            <h2 style={{ fontSize: "2.5rem", fontWeight: "bold", marginBottom: "15px" }}>Everything you need. Nothing you don't.</h2>
-            <p style={{ color: "#888", fontSize: "1.1rem" }}>We stripped away the clutter to give you the fastest expense tracker.</p>
-          </div>
-          
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: "20px" }}>
-            <FeatureCard 
-              icon={<FaBolt />} 
-              title="Add Expenses Fast" 
-              desc="Log a bill in 5 seconds. Split equally, unequally, or by percentage. We handle the math."
-              delay={0.1}
-            />
-            <FeatureCard 
-              icon={<FaBalanceScale />} 
-              title="Smart Balances" 
-              desc="We minimize transactions. Instead of 10 people paying each other, we tell you exactly who owes whom."
-              delay={0.2}
-            />
-            <FeatureCard 
-              icon={<FaLink />} 
-              title="Instant Sharing" 
-              desc="Share a read-only link with your WhatsApp group so everyone can see the live balance."
-              delay={0.3}
-            />
-            <FeatureCard 
-              icon={<FaMobileAlt />} 
-              title="Installable App" 
-              desc="Add SplitDash to your home screen. It works offline and feels just like a native app."
-              delay={0.4}
-            />
-          </div>
-        </div>
-
-        {/* 5. USE CASES */}
-        <div style={{ background: "rgba(255,255,255,0.02)", padding: "100px 20px" }}>
-          <div style={{ maxWidth: "1100px", margin: "0 auto" }}>
-            <h2 style={{ fontSize: "2.5rem", fontWeight: "bold", textAlign: "center", marginBottom: "60px" }}>Who is SplitDash for?</h2>
-            
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "30px" }}>
-              <UseCaseCard 
-                icon={<FaHome />} 
-                title="Roommates" 
-                items={["Rent & Utilities", "Grocery runs", "Furniture costs", "Maid/Cook payments"]} 
-              />
-              <UseCaseCard 
-                icon={<FaPlane />} 
-                title="Trips & Travel" 
-                items={["Flight bookings", "Hotel stays", "Group dinners", "Cab fares"]} 
-              />
-             <UseCaseCard 
-                icon={<FaGlassCheers />} 
-                title="Events & Parties" 
-                items={["Birthday gifts", "Reunions", "Concert tickets", "Dinner parties"]} 
-              />
+        <main>
+          <section className="home-hero">
+            <div className="hero-copy">
+              <div className="eyebrow"><span className="eyebrow-dot" /> A lighter way to split the bill</div>
+              <motion.h1
+                initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.65, ease: "easeOut" }}
+              >
+                Good times.<br />
+                <span>Clear tabs.</span>
+              </motion.h1>
+              <p className="hero-lede">
+                Add shared expenses by chat or voice. The assistant asks for
+                missing details and lets you review before saving, so trips,
+                groceries and dinners stay easy to split.
+              </p>
+              <div className="hero-actions">
+                <Link to="/demo" className="button-primary">
+                  Try it before you sign up <ArrowUpRight size={17} />
+                </Link>
+                <Link to="/how-it-works" className="button-text">
+                  See how it works <ArrowRight size={16} />
+                </Link>
+              </div>
+              <Link to="/login" className="hero-signup-link">Already know what you need? Start your own group.</Link>
+              <div className="hero-assurance">
+                <span><Check size={14} /> Free to use</span>
+                <span><Check size={14} /> No bank connection</span>
+                <span><Check size={14} /> Shareable group links</span>
+              </div>
             </div>
-          </div>
-        </div>
 
-        {/* 6. FAQ */}
-        <div style={{ maxWidth: "800px", margin: "100px auto", padding: "0 20px" }}>
-          <h2 style={{ fontSize: "2rem", fontWeight: "bold", marginBottom: "40px", textAlign: "center" }}>Common Questions</h2>
-          <FAQItem question="Is SplitDash really free?" answer="Yes, 100% free. No daily limits on expenses (unlike Splitwise), and no ads." />
-          <FAQItem question="Do I need to link my bank account?" answer="No. SplitDash is a manual tracker. We prioritize privacy and never ask for bank access." />
-          <FAQItem question="Can my friends use it without logging in?" answer="Yes! You can share a 'Share Link' so they can see the balances without creating an account." />
-        </div>
+            <motion.div
+              className="hero-art"
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.8, delay: 0.12 }}
+            >
+              <div className="hero-photo-wrap">
+                <img
+                  src={photo("photo-1528605248644-14dd04022da1", 1400)}
+                  alt="Friends sharing a meal around a table"
+                  loading="eager"
+                />
+                <div className="hero-image-caption">
+                  <span className="caption-kicker">A little less keeping score</span>
+                  <span>More being there.</span>
+                </div>
+              </div>
+              <motion.div
+                className="floating-balance-card"
+                animate={reduceMotion ? undefined : { y: [0, -7, 0] }}
+                transition={{ duration: 5.2, repeat: Infinity, ease: "easeInOut" }}
+              >
+                <div className="mini-card-top">
+                  <span className="mini-icon"><CreditCard size={16} /></span>
+                  <span>WEEKEND AWAY</span>
+                  <span className="mini-online" />
+                </div>
+                <strong>Looking good.</strong>
+                <p>3 friends · 8 expenses</p>
+                <div className="mini-card-rule" />
+                <div className="mini-balance-row"><span>Sam owes Alex</span><b>₹840</b></div>
+                <div className="mini-balance-row"><span>Riya is settled</span><b className="settled-mark"><Check size={13} /> All good</b></div>
+              </motion.div>
+              <div className="hero-sticker"><span>less math</span><ArrowDownRight size={19} /></div>
+            </motion.div>
+          </section>
 
-        {/* 7. BOTTOM CTA */}
-        <div style={{ textAlign: "center", padding: "100px 20px" }}>
-          <h2 style={{ fontSize: "3rem", fontWeight: "800", marginBottom: "20px" }}>Ready to settle up?</h2>
-          <Link to="/login">
-            <button className="cta-btn" style={{ padding: "20px 50px", fontSize: "1.2rem", borderRadius: "50px", border: "none", background: "#fff", color: "#000", fontWeight: "bold", cursor: "pointer" }}>
-              Get Started Now
-            </button>
-          </Link>
-        </div>
+          <section className="proof-strip" aria-label="SplitDash values">
+            <p>Money stuff, made more human.</p>
+            <div><ShieldCheck size={17} /><span>Your bank stays yours</span></div>
+            <div><UsersRound size={17} /><span>Works for the whole group</span></div>
+            <div><CircleHelp size={17} /><span>Easy to pick up</span></div>
+          </section>
 
+          <section className="section how-section" id="how">
+            <motion.div className="section-heading" {...reveal}>
+              <span className="eyebrow">THE SHORT VERSION</span>
+              <h2>Three small steps.<br /><span>One less thing to remember.</span></h2>
+              <p>No complicated setup. Just enough structure to keep shared spending fair.</p>
+            </motion.div>
+            <div className="feature-grid">
+              {features.map((feature) => (
+                <motion.article className="feature-card" key={feature.number} {...reveal}>
+                  <div className="feature-card-top">
+                    <span className="feature-icon">{feature.icon}</span>
+                    <span className="feature-number">{feature.number}</span>
+                  </div>
+                  <h3>{feature.title}</h3>
+                  <p>{feature.body}</p>
+                </motion.article>
+              ))}
+            </div>
+          </section>
+
+          <section className="moments-section">
+            <div className="moments-heading">
+              <div>
+                <span className="eyebrow">MADE FOR REAL LIFE</span>
+                <h2>Not just one kind<br />of group.</h2>
+              </div>
+              <p>One place for the little costs that come with doing life together.</p>
+            </div>
+            <div className="moment-grid">
+              {moments.map((moment, index) => (
+                <motion.article
+                  className={`moment-card moment-card-${index + 1}`}
+                  key={moment.label}
+                  initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.5, delay: index * 0.08 }}
+                >
+                  <img src={moment.image} alt="" loading="lazy" />
+                  <div className="moment-overlay" />
+                  <span className="moment-label">{moment.icon}{moment.label}</span>
+                  <h3>{moment.title}</h3>
+                </motion.article>
+              ))}
+            </div>
+          </section>
+
+          <section className="closing-section">
+            <div className="closing-orbit" aria-hidden="true" />
+            <div className="closing-copy">
+              <span className="eyebrow">GOOD COMPANY. CLEAN SLATE.</span>
+              <h2>Make the memories.<br /><span>We’ll keep the math.</span></h2>
+              <p>Start a group in a minute. Bring your friends along whenever you’re ready.</p>
+              <Link to="/demo" className="button-primary button-light">
+                Try a sample group <ArrowUpRight size={17} />
+              </Link>
+            </div>
+          </section>
+        </main>
         <FooterPublic />
       </div>
     </>

@@ -1,17 +1,41 @@
 import Group from "../models/Group.js";
+import Expense from "../models/Expense.js";
+import Friend from "../models/Friend.js";
 import crypto from "crypto";
 
 // --- Standard CRUD ---
 
 export const createGroup = async (req, res) => {
   try {
-    const { ownerId, name, memberIds } = req.body;
+    const { name, memberIds } = req.body;
+    const cleanName = typeof name === "string" ? name.trim() : "";
+    if (!cleanName || cleanName.length > 80) {
+      return res.status(400).json({ message: "Add a group name of up to 80 characters." });
+    }
+    if (!Array.isArray(memberIds) || memberIds.length === 0) {
+      return res.status(400).json({ message: "Add at least one friend to the group." });
+    }
+
+    const uniqueMemberIds = new Set(memberIds.map(String));
+    if (uniqueMemberIds.size !== memberIds.length) {
+      return res.status(400).json({ message: "A friend can only be added to the group once." });
+    }
+
+    const ownedFriends = await Friend.find({
+      _id: { $in: memberIds },
+      owner: req.userId
+    }).select("_id");
+    if (ownedFriends.length !== memberIds.length) {
+      return res.status(400).json({ message: "Groups can only include friends in your account." });
+    }
+
     const group = await Group.create({
-      owner: ownerId,
-      name,
-      members: memberIds,
+      owner: req.userId,
+      name: cleanName,
+      members: [...uniqueMemberIds],
       // Default share settings are handled by the Schema now
     });
+    await group.populate("members", "name");
     res.status(201).json(group);
   } catch (err) {
     res.status(400).json({ message: err.message });
@@ -20,8 +44,7 @@ export const createGroup = async (req, res) => {
 
 export const getGroups = async (req, res) => {
   try {
-    const { ownerId } = req.query;
-    const groups = await Group.find({ owner: ownerId })
+    const groups = await Group.find({ owner: req.userId })
       .populate("members", "name")
       .sort({ createdAt: -1 });
     res.json(groups);
@@ -32,9 +55,8 @@ export const getGroups = async (req, res) => {
 
 export const getGroupById = async (req, res) => {
   try {
-    const group = await Group.findById(req.params.id).populate("members", "name");
-    if (!group) return res.status(404).json({ message: "Group not found" });
-    res.json(group);
+    await req.group.populate("members", "name");
+    res.json(req.group);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -42,11 +64,12 @@ export const getGroupById = async (req, res) => {
 
 export const deleteGroup = async (req, res) => {
   try {
-    const group = await Group.findByIdAndDelete(req.params.id);
-    if (!group) return res.status(404).json({ message: "Group not found" });
+    await Expense.deleteMany({ group: req.group._id });
+    await req.group.deleteOne();
     res.json({ success: true, message: "Group deleted successfully" });
   } catch (err) {
-    res.status(500).json({ message: "Failed to delete group" });
+    console.error("Group deletion error:", err);
+    res.status(500).json({ message: err.message || "Failed to delete group" });
   }
 };
 
@@ -65,7 +88,9 @@ export const getGroupByShareToken = async (req, res) => {
       return res.status(403).json({ message: "Sharing is disabled for this group" });
     }
 
-    res.json(group);
+    const sharedGroup = group.toObject();
+    if (!group.sharePermissionConfirmed) sharedGroup.sharePermission = "viewer";
+    res.json(sharedGroup);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -73,13 +98,10 @@ export const getGroupByShareToken = async (req, res) => {
 
 export const regenerateShareLink = async (req, res) => {
   try {
-    const group = await Group.findById(req.params.id);
-    if (!group) return res.status(404).json({ message: "Group not found" });
+    req.group.shareToken = crypto.randomBytes(16).toString("hex");
+    await req.group.save();
 
-    group.shareToken = crypto.randomBytes(16).toString("hex");
-    await group.save();
-
-    res.json({ shareToken: group.shareToken });
+    res.json({ shareToken: req.group.shareToken });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -88,20 +110,29 @@ export const regenerateShareLink = async (req, res) => {
 export const updateShareSettings = async (req, res) => {
   try {
     const { shareEnabled, sharePermission } = req.body;
+    const updates = {};
 
-    if (sharePermission && !["viewer", "editor"].includes(sharePermission)) {
-      return res.status(400).json({ message: "Invalid permission level" });
+    if (shareEnabled !== undefined) {
+      if (typeof shareEnabled !== "boolean") {
+        return res.status(400).json({ message: "Sharing must be enabled or disabled." });
+      }
+      updates.shareEnabled = shareEnabled;
     }
 
-    const group = await Group.findByIdAndUpdate(
-      req.params.id,
-      { shareEnabled, sharePermission },
-      { new: true } 
-    );
+    if (sharePermission !== undefined && !["viewer", "editor"].includes(sharePermission)) {
+      return res.status(400).json({ message: "Invalid permission level" });
+    }
+    if (sharePermission !== undefined) {
+      updates.sharePermission = sharePermission;
+      updates.sharePermissionConfirmed = true;
+    }
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ message: "Choose a share setting to update." });
+    }
 
-    if (!group) return res.status(404).json({ message: "Group not found" });
-
-    res.json(group);
+    Object.assign(req.group, updates);
+    await req.group.save();
+    res.json(req.group);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

@@ -1,11 +1,22 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  CirclePlus,
+  Compass,
+  House,
+  Plus,
+  Search,
+  UserRoundPlus,
+  UsersRound,
+  X,
+} from "lucide-react";
 import axiosClient from "../api/axiosClient";
-import { FaWallet } from "react-icons/fa";
 
 const Sidebar = ({
   owner,
   onGroupSelected,
   onFriendsLoaded,
+  currentGroupId,
   mobileOpen,
   setMobileOpen,
 }) => {
@@ -16,6 +27,19 @@ const Sidebar = ({
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [memberIds, setMemberIds] = useState([]);
+  const [modalError, setModalError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [search, setSearch] = useState("");
+  const searchRef = useRef(null);
+
+  const visibleGroups = useMemo(
+    () => groups.filter((group) => group.name.toLowerCase().includes(search.trim().toLowerCase())),
+    [groups, search]
+  );
+  const visibleFriends = useMemo(
+    () => friends.filter((friend) => friend.name.toLowerCase().includes(search.trim().toLowerCase())),
+    [friends, search]
+  );
 
   const loadFriends = async () => {
     const res = await axiosClient.get(`/friends?ownerId=${owner._id}`);
@@ -34,286 +58,261 @@ const Sidebar = ({
     loadGroups().catch(console.error);
   }, []);
 
-  const handleAddFriend = async () => {
-    if (!newFriendName.trim()) return;
-    const res = await axiosClient.post("/friends", {
-      ownerId: owner._id,
-      name: newFriendName.trim(),
-    });
-    const updated = [...friends, res.data].sort((a, b) =>
-      a.name.localeCompare(b.name)
-    );
-    setFriends(updated);
-    onFriendsLoaded(updated);
-    setNewFriendName("");
-    setShowFriendModal(false);
+  useEffect(() => {
+    const handleSearchShortcut = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (event.key === "Escape" && searchRef.current === document.activeElement) {
+        setSearch("");
+        searchRef.current.blur();
+      }
+    };
+    window.addEventListener("keydown", handleSearchShortcut);
+    return () => window.removeEventListener("keydown", handleSearchShortcut);
+  }, []);
+
+  const closeDrawer = () => {
+    if (typeof setMobileOpen === "function") setMobileOpen(false);
+  };
+
+  const handleAddFriend = async (event) => {
+    event.preventDefault();
+    setModalError("");
+    const name = newFriendName.trim();
+    if (!name) return;
+    setIsSaving(true);
+    try {
+      const res = await axiosClient.post("/friends", { name });
+      const updated = [...friends, res.data].sort((a, b) => a.name.localeCompare(b.name));
+      setFriends(updated);
+      onFriendsLoaded(updated);
+      setNewFriendName("");
+      setShowFriendModal(false);
+    } catch (error) {
+      console.error("Could not add friend:", error);
+      setModalError(error.response?.data?.message || "Could not add this person. Check your connection and try again.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const toggleMember = (id) => {
-    setMemberIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setMemberIds((selected) => selected.includes(id)
+      ? selected.filter((item) => item !== id)
+      : [...selected, id]);
   };
 
-  const handleCreateGroup = async () => {
-    if (!newGroupName.trim() || memberIds.length === 0) return;
-    const res = await axiosClient.post("/groups", {
-      ownerId: owner._id,
-      name: newGroupName.trim(),
-      memberIds,
-    });
-    const updated = [res.data, ...groups];
+  const handleCreateGroup = async (event) => {
+    event.preventDefault();
+    setModalError("");
+    const name = newGroupName.trim();
+    if (!name || memberIds.length === 0) return;
+    setIsSaving(true);
+    try {
+      const res = await axiosClient.post("/groups", { name, memberIds });
+      const updated = [res.data, ...groups];
+      setGroups(updated);
+      setNewGroupName("");
+      setMemberIds([]);
+      setShowGroupModal(false);
+      onGroupSelected(res.data);
+      closeDrawer();
+    } catch (error) {
+      console.error("Could not create group:", error);
+      setModalError(error.response?.data?.message || "Could not create this group. Check your connection and try again.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteFriend = async (friend) => {
+    if (!window.confirm(`Delete ${friend.name} from your friends?`)) return;
+    await axiosClient.delete(`/friends/${friend._id}`);
+    const updated = friends.filter((item) => item._id !== friend._id);
+    setFriends(updated);
+    onFriendsLoaded(updated);
+  };
+
+  const handleDeleteGroup = async (event, group) => {
+    event.stopPropagation();
+    if (!window.confirm(`Delete “${group.name}” and its expenses?`)) return;
+    await axiosClient.delete(`/groups/${group._id}`);
+    const updated = groups.filter((item) => item._id !== group._id);
     setGroups(updated);
-    setNewGroupName("");
-    setMemberIds([]);
-    setShowGroupModal(false);
-    onGroupSelected(res.data);
-    if (typeof setMobileOpen === "function") setMobileOpen(false);
+    if (currentGroupId === group._id) onGroupSelected(updated[0] || null);
   };
 
   return (
     <>
-      <div
-        className={`mobile-overlay ${mobileOpen ? "open" : ""}`}
-        onClick={() => setMobileOpen(false)}
+      <button
+        type="button"
+        className={`drawer-backdrop ${mobileOpen ? "is-visible" : ""}`}
+        aria-label="Close menu"
+        onClick={closeDrawer}
       />
-
-      <aside className={`sidebar ${mobileOpen ? "open" : ""}`}>
-        <div className="sidebar-header">
-          <div className="sidebar-logo">
-            <FaWallet /> Split<span>Dash</span>
+      <aside className={`app-sidebar ${mobileOpen ? "is-open" : ""}`}>
+        <div className="sidebar-top">
+          <div className="sidebar-brand">
+            <span className="brand-mark">s.</span>
+            <span>splitdash</span>
           </div>
-          <button
-            className="mobile-close-btn"
-            onClick={() => setMobileOpen(false)}
-          >
-            ✕
+          <button type="button" className="sidebar-close" aria-label="Close menu" onClick={closeDrawer}>
+            <X size={18} />
           </button>
         </div>
 
-        {/* Friends section */}
-        <div>
-          <div className="sidebar-section-title">Friends</div>
-          <button
-            className="btn btn-secondary"
-            onClick={() => setShowFriendModal(true)}
-          >
-            + Add friend
-          </button>
-          <div
-            className="scroll-section"
-            style={{
-              marginTop: "0.5rem",
-              maxHeight: 130,
-              fontSize: "0.85rem",
-              color: "#9ca3af",
-            }}
-          >
-            {friends.length === 0 && (
-              <div>No friends yet. Add your group.</div>
-            )}
-            {friends.map((f) => (
-              <div
-                key={f._id}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  padding: "4px 2px",
-                }}
-              >
-                <span>{f.name}</span>
-                <button
-                  className="delete-btn"
-                  title="Delete friend"
-                  onClick={async () => {
-                    const ok = window.confirm(`Delete friend "${f.name}"?`);
-                    if (!ok) return;
+        <div className="sidebar-workspace">
+          <span className="workspace-icon"><Compass size={17} /></span>
+          <span className="workspace-copy"><strong>Your space</strong><small>PERSONAL WORKSPACE</small></span>
+          <ArrowUpRight size={14} className="workspace-arrow" />
+        </div>
 
-                    await axiosClient.delete(`/friends/${f._id}`);
+        <label className="sidebar-search">
+          <Search size={15} />
+          <input ref={searchRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a group or friend" />
+          <kbd>Ctrl K</kbd>
+        </label>
 
-                    const updated = friends.filter((x) => x._id !== f._id);
-                    setFriends(updated);
-                    onFriendsLoaded(updated);
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
+        <section className="sidebar-section">
+          <div className="sidebar-section-head">
+            <span>YOUR GROUPS</span>
+            <button type="button" aria-label="Create a group" onClick={() => setShowGroupModal(true)}>
+              <Plus size={16} />
+            </button>
           </div>
-        </div>
-
-        {/* Groups section */}
-        <div style={{ marginTop: "1rem" }}>
-          <div className="sidebar-section-title">Groups</div>
-          <button
-            className="btn btn-secondary"
-            onClick={() => setShowGroupModal(true)}
-          >
-            + New group
-          </button>
-        </div>
-
-        <div
-          className="scroll-section"
-          style={{ flex: 1, marginTop: "0.75rem", maxHeight: 220 }}
-        >
-          {groups.map((g) => (
-            <div
-              key={g._id}
-              style={{
-                padding: "0.55rem 0.4rem",
-                borderRadius: "0.75rem",
-                marginBottom: "0.35rem",
-                border: "1px solid #111827",
-                background: "#020617",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
+          <div className="sidebar-list">
+            {visibleGroups.length ? visibleGroups.map((group) => (
               <div
-                onClick={() => {
-                  onGroupSelected(g);
-                  if (typeof setMobileOpen === "function") setMobileOpen(false);
-                }}
-                style={{ cursor: "pointer" }}
-              >
-                <div style={{ fontSize: "0.9rem", fontWeight: 500 }}>
-                  {g.name}
-                </div>
-                <div style={{ fontSize: "0.75rem", color: "#9ca3af" }}>
-                  {g.members?.length || 0} members
-                </div>
-              </div>
-
-              <button
-                className="delete-btn"
-                title="Delete group"
-                onClick={async (e) => {
-                  e.stopPropagation();
-
-                  const ok = window.confirm(
-                    `Are you sure you want to delete "${g.name}"?\n\nThis will delete all expenses of this group.`
-                  );
-                  if (!ok) return;
-
-                  await axiosClient.delete(`/groups/${g._id}`);
-
-                  const updated = groups.filter((x) => x._id !== g._id);
-                  setGroups(updated);
-
-                  if (updated.length > 0) {
-                    onGroupSelected(updated[0]);
-                  } else {
-                    onGroupSelected(null);
+                className={`sidebar-group ${currentGroupId === group._id ? "is-active" : ""}`}
+                key={group._id}
+                onClick={() => { onGroupSelected(group); closeDrawer(); }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onGroupSelected(group);
+                    closeDrawer();
                   }
                 }}
               >
-                ✕
+                <span className="group-list-icon"><UsersRound size={15} /></span>
+                <span className="sidebar-item-copy">
+                  <strong>{group.name}</strong>
+                  <small>{group.members?.length || 0} people</small>
+                </span>
+                <button
+                  type="button"
+                  className="sidebar-item-delete"
+                  aria-label={`Delete ${group.name}`}
+                  onClick={(event) => handleDeleteGroup(event, group)}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )) : (
+              <div className="sidebar-empty">{search ? "No matching groups." : "Your first group goes here."}</div>
+            )}
+          </div>
+          <button type="button" className="sidebar-add-link" onClick={() => setShowGroupModal(true)}>
+            <CirclePlus size={15} /> New group
+          </button>
+        </section>
+
+        <section className="sidebar-section friends-section">
+          <div className="sidebar-section-head">
+            <span>PEOPLE</span>
+            <button type="button" aria-label="Add a friend" onClick={() => setShowFriendModal(true)}>
+              <Plus size={16} />
+            </button>
+          </div>
+          <div className="sidebar-list">
+            {visibleFriends.length ? visibleFriends.map((friend, index) => (
+              <div className="sidebar-friend" key={friend._id}>
+                <span className={`friend-avatar avatar-${index % 5}`}>{friend.name.slice(0, 1).toUpperCase()}</span>
+                <span className="sidebar-item-copy"><strong>{friend.name}</strong></span>
+                <button
+                  type="button"
+                  className="sidebar-item-delete"
+                  aria-label={`Delete ${friend.name}`}
+                  onClick={() => handleDeleteFriend(friend)}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )) : (
+              <div className="sidebar-empty">{search ? "No matching people." : "Add people you share with."}</div>
+            )}
+          </div>
+          <button type="button" className="sidebar-add-link" onClick={() => setShowFriendModal(true)}>
+            <UserRoundPlus size={15} /> Add a person
+          </button>
+        </section>
+
+        <div className="sidebar-bottom">
+          <span className="sidebar-avatar">{owner?.name?.slice(0, 1)?.toUpperCase() || "S"}</span>
+          <span className="sidebar-item-copy">
+            <strong>{owner?.name || "Your account"}</strong>
+            <small>PERSONAL ACCOUNT</small>
+          </span>
+          <House size={16} className="sidebar-bottom-icon" />
+        </div>
+      </aside>
+
+      {showFriendModal && (
+        <div className="modal-backdrop" onClick={() => setShowFriendModal(false)}>
+          <form className="app-modal" onClick={(event) => event.stopPropagation()} onSubmit={handleAddFriend}>
+            <button type="button" className="modal-close" aria-label="Close" onClick={() => setShowFriendModal(false)}><X size={18} /></button>
+            <span className="eyebrow">YOUR PEOPLE</span>
+            <h2>Add someone</h2>
+            <p>Add a name once, then bring them into any group.</p>
+            <label className="field-label" htmlFor="friend-name">Their name</label>
+            <input id="friend-name" className="text-field" autoFocus maxLength={60} value={newFriendName} onChange={(event) => setNewFriendName(event.target.value)} placeholder="e.g. Alex" />
+            {modalError && <div className="form-error" role="alert">{modalError}</div>}
+            <div className="modal-actions">
+              <button type="button" className="button-quiet" onClick={() => setShowFriendModal(false)}>Cancel</button>
+              <button type="submit" className="button-primary" disabled={!newFriendName.trim() || isSaving}>{isSaving ? "Adding…" : "Add person"} <ArrowUpRight size={15} /></button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showGroupModal && (
+        <div className="modal-backdrop" onClick={() => setShowGroupModal(false)}>
+          <form className="app-modal" onClick={(event) => event.stopPropagation()} onSubmit={handleCreateGroup}>
+            <button type="button" className="modal-close" aria-label="Close" onClick={() => setShowGroupModal(false)}><X size={18} /></button>
+            <span className="eyebrow">MAKE A LITTLE SPACE</span>
+            <h2>Start a group</h2>
+            <p>A trip, a household, a shared dinner. Give it a name and pick your people.</p>
+            <label className="field-label" htmlFor="group-name">Group name</label>
+            <input id="group-name" className="text-field" autoFocus maxLength={70} value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} placeholder="e.g. Cabin weekend" />
+            <span className="field-label member-field-label">Who's in?</span>
+            <div className="member-picker">
+              {friends.length ? friends.map((friend) => (
+                <button
+                  type="button"
+                  className={`member-option ${memberIds.includes(friend._id) ? "selected" : ""}`}
+                  key={friend._id}
+                  aria-pressed={memberIds.includes(friend._id)}
+                  onClick={() => toggleMember(friend._id)}
+                >
+                  <span className="member-check">{memberIds.includes(friend._id) ? <span>✓</span> : null}</span>
+                  {friend.name}
+                </button>
+              )) : <p className="member-empty">Add a person first, then they’ll show up here.</p>}
+            </div>
+            {modalError && <div className="form-error" role="alert">{modalError}</div>}
+            <div className="modal-actions">
+              <button type="button" className="button-quiet" onClick={() => setShowGroupModal(false)}>Cancel</button>
+              <button type="submit" className="button-primary" disabled={!newGroupName.trim() || memberIds.length === 0 || isSaving}>
+                {isSaving ? "Creating…" : "Create group"} <ArrowUpRight size={15} />
               </button>
             </div>
-          ))}
+          </form>
         </div>
-
-        {/* Modals remain same */}
-        {showFriendModal && (
-          <div
-            className="modal-backdrop"
-            onClick={() => setShowFriendModal(false)}
-          >
-            <div className="modal" onClick={(e) => e.stopPropagation()}>
-              <h3 style={{ marginTop: 0 }}>Add friend</h3>
-              <div className="form-group">
-                <label>Friend name</label>
-                <input
-                  className="input"
-                  value={newFriendName}
-                  onChange={(e) => setNewFriendName(e.target.value)}
-                  placeholder="Name of your friend"
-                />
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "flex-end",
-                  marginTop: "0.75rem",
-                  gap: "0.5rem",
-                }}
-              >
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => setShowFriendModal(false)}
-                >
-                  Cancel
-                </button>
-                <button className="btn" onClick={handleAddFriend}>
-                  Save
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {showGroupModal && (
-          <div
-            className="modal-backdrop"
-            onClick={() => setShowGroupModal(false)}
-          >
-            <div className="modal" onClick={(e) => e.stopPropagation()}>
-              <h3 style={{ marginTop: 0 }}>Create group</h3>
-              <div className="form-group">
-                <label>Group name</label>
-                <input
-                  className="input"
-                  value={newGroupName}
-                  onChange={(e) => setNewGroupName(e.target.value)}
-                  placeholder="Title of the group"
-                />
-              </div>
-              <div className="form-group">
-                <label>Members</label>
-                <div className="chip-row">
-                  {friends.map((f) => (
-                    <div
-                      key={f._id}
-                      className={
-                        "chip " +
-                        (memberIds.includes(f._id) ? "chip-active" : "")
-                      }
-                      onClick={() => toggleMember(f._id)}
-                    >
-                      {f.name}
-                    </div>
-                  ))}
-                </div>
-                <div className="help-text">
-                  Select friends who were part of this trip.
-                </div>
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "flex-end",
-                  marginTop: "0.75rem",
-                  gap: "0.5rem",
-                }}
-              >
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => setShowGroupModal(false)}
-                >
-                  Cancel
-                </button>
-                <button className="btn" onClick={handleCreateGroup}>
-                  Create
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </aside>
+      )}
     </>
   );
 };

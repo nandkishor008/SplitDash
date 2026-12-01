@@ -1,236 +1,222 @@
-import React, { useState, useMemo } from "react";
+import React, { useMemo, useState } from "react";
+import { ArrowUpRight, Check, Plus, ReceiptText, X } from "lucide-react";
 import axiosClient from "../api/axiosClient";
 
-const ExpenseForm = ({ group, users, onExpenseAdded }) => {
+const categories = [
+  ["food", "Food & drinks"],
+  ["transport", "Transport"],
+  ["stay", "Stay"],
+  ["shopping", "Shopping"],
+  ["activities", "Activities"],
+  ["other", "Other"],
+];
+
+const ExpenseForm = ({ group, users, onExpenseAdded, onCreateExpense, open = false, onOpenChange, shareToken }) => {
   const [showModal, setShowModal] = useState(false);
   const [description, setDescription] = useState("");
   const [totalAmount, setTotalAmount] = useState("");
   const [paidBy, setPaidBy] = useState("");
   const [splitType, setSplitType] = useState("EQUAL");
+  const [category, setCategory] = useState("food");
   const [participantIds, setParticipantIds] = useState([]);
   const [exactAmounts, setExactAmounts] = useState({});
   const [percentages, setPercentages] = useState({});
+  const [error, setError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   const groupMembers = useMemo(
-    () =>
-      group?.members?.map((m) => users.find((u) => u._id === m._id) || m) || [],
+    () => group?.members?.map((member) => users.find((user) => user._id === member._id) || member) || [],
     [group, users]
   );
+  const isOpen = showModal || open;
 
-  const toggleParticipant = (id) => {
-    setParticipantIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+  const setOpen = (value) => {
+    setShowModal(value);
+    if (onOpenChange) onOpenChange(value);
+    if (!value) setError("");
   };
 
-  const handleSubmit = async () => {
-    const amt = parseFloat(totalAmount);
-    if (!group?._id || !description || !amt || !paidBy || participantIds.length === 0)
-      return;
+  const toggleParticipant = (id) => {
+    setParticipantIds((selected) => selected.includes(id)
+      ? selected.filter((item) => item !== id)
+      : [...selected, id]);
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError("");
+    const amount = Number(totalAmount);
+    if (!description.trim()) return setError("Give this expense a short description.");
+    if (!Number.isFinite(amount) || amount <= 0) return setError("Enter an amount greater than zero.");
+    if (!paidBy) return setError("Choose who paid.");
+    if (participantIds.length === 0) return setError("Choose at least one person to split this with.");
 
     const payload = {
       groupId: group._id,
-      description,
-      totalAmount: amt,
+      description: description.trim(),
+      totalAmount: amount,
       paidBy,
+      category,
       splitType,
-      participantIds
+      participantIds,
     };
 
     if (splitType === "EXACT") {
-      payload.exactAmounts = participantIds.map(
-        (pid) => parseFloat(exactAmounts[pid] || 0)
-      );
+      const amounts = participantIds.map((id) => Number(exactAmounts[id]));
+      if (amounts.some((value) => !Number.isFinite(value) || value < 0)) {
+        return setError("Enter an amount for everyone in the split.");
+      }
+      if (Math.round(amounts.reduce((sum, value) => sum + value, 0) * 100) !== Math.round(amount * 100)) {
+        return setError("The exact shares need to add up to the expense total.");
+      }
+      payload.exactAmounts = amounts;
     } else if (splitType === "PERCENT") {
-      payload.percentages = participantIds.map(
-        (pid) => parseFloat(percentages[pid] || 0)
-      );
+      const shares = participantIds.map((id) => Number(percentages[id]));
+      if (shares.some((value) => !Number.isFinite(value) || value < 0)) {
+        return setError("Enter a percentage for everyone in the split.");
+      }
+      if (Math.abs(shares.reduce((sum, value) => sum + value, 0) - 100) > 0.01) {
+        return setError("The percentages need to add up to 100%.");
+      }
+      payload.percentages = shares;
     }
 
-    const res = await axiosClient.post("/expenses", payload);
-    onExpenseAdded(res.data);
-    setShowModal(false);
-    setDescription("");
-    setTotalAmount("");
-    setPaidBy("");
-    setSplitType("EQUAL");
-    setParticipantIds([]);
-    setExactAmounts({});
-    setPercentages({});
+    setIsSaving(true);
+    try {
+      const expense = onCreateExpense
+        ? await onCreateExpense(payload)
+        : (await axiosClient.post("/expenses", payload, shareToken
+          ? { headers: { "X-Group-Share-Token": shareToken } }
+          : undefined)).data;
+      onExpenseAdded(expense);
+      setOpen(false);
+      setDescription("");
+      setTotalAmount("");
+      setPaidBy("");
+      setSplitType("EQUAL");
+      setCategory("food");
+      setParticipantIds([]);
+      setExactAmounts({});
+      setPercentages({});
+    } catch (requestError) {
+      console.error("Could not save expense:", requestError);
+      setError(requestError.response?.data?.message || "We couldn’t save that expense. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
     <>
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <div className="card-title">Add shared expense</div>
-            <div className="card-sub">
-              Support for equal, exact and percentage split types.
-            </div>
-          </div>
-          <button className="btn" onClick={() => setShowModal(true)}>
-            + Add expense
-          </button>
-        </div>
-      </div>
+      <section className="add-expense-prompt">
+        <span className="expense-prompt-icon"><ReceiptText size={19} /></span>
+        <span className="expense-prompt-copy">
+          <strong>Something to add?</strong>
+          <small>Log a shared cost and your group balance updates.</small>
+        </span>
+        <button type="button" className="button-primary" onClick={() => setOpen(true)}>
+          <Plus size={16} /> Add expense <ArrowUpRight size={14} />
+        </button>
+      </section>
 
-      {showModal && (
-        <div className="modal-backdrop" onClick={() => setShowModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ marginTop: 0 }}>New expense</h3>
-            <div className="form-group">
-              <label>Description</label>
-              <input
-                className="input"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Description of the expense"
-              />
-            </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label>Total amount (₹)</label>
-                <input
-                  className="input"
-                  type="number"
-                  value={totalAmount}
-                  onChange={(e) => setTotalAmount(e.target.value)}
-                />
+      {isOpen && (
+        <div className="modal-backdrop" onClick={() => setOpen(false)}>
+          <form className="app-modal expense-modal" onClick={(event) => event.stopPropagation()} onSubmit={handleSubmit}>
+            <button type="button" className="modal-close" aria-label="Close" onClick={() => setOpen(false)}><X size={18} /></button>
+            <span className="eyebrow">ADD TO {group?.name?.toUpperCase() || "YOUR GROUP"}</span>
+            <h2>What did the group spend?</h2>
+            <p>Everyone in the group can see this expense and its split.</p>
+
+            <label className="field-label" htmlFor="expense-description">What was it for?</label>
+            <input id="expense-description" className="text-field" autoFocus maxLength={120} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="e.g. Dinner at the corner place" />
+
+            <div className="field-grid">
+              <div>
+                <label className="field-label" htmlFor="expense-amount">Total amount</label>
+                <div className="amount-field-wrap">
+                  <span>₹</span>
+                  <input id="expense-amount" className="text-field" type="number" min="0.01" step="0.01" value={totalAmount} onChange={(event) => setTotalAmount(event.target.value)} placeholder="0.00" />
+                </div>
               </div>
-              <div className="form-group">
-                <label>Paid by</label>
-                <select
-                  className="select"
-                  value={paidBy}
-                  onChange={(e) => setPaidBy(e.target.value)}
-                >
-                  <option value="">Select</option>
-                  {groupMembers.map((m) => (
-                    <option key={m._id} value={m._id}>
-                      {m.name}
-                    </option>
-                  ))}
+              <div>
+                <label className="field-label" htmlFor="expense-payer">Paid by</label>
+                <select id="expense-payer" className="text-field" value={paidBy} onChange={(event) => setPaidBy(event.target.value)}>
+                  <option value="">Choose a person</option>
+                  {groupMembers.map((member) => <option key={member._id} value={member._id}>{member.name}</option>)}
                 </select>
               </div>
             </div>
 
-            <div className="form-group">
-              <label>Split type</label>
-              <div className="chip-row">
-                {["EQUAL", "EXACT", "PERCENT"].map((t) => (
-                  <div
-                    key={t}
-                    className={
-                      "chip " + (splitType === t ? "chip-active" : "")
-                    }
-                    onClick={() => setSplitType(t)}
-                  >
-                    {t}
-                  </div>
-                ))}
-              </div>
-              <div className="help-text">
-                Equal: same share for everyone; Exact: specify amounts; Percent:
-                specify percentages.
-              </div>
+            <label className="field-label" htmlFor="expense-category">A little context</label>
+            <select id="expense-category" className="text-field category-select" value={category} onChange={(event) => setCategory(event.target.value)}>
+              {categories.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+            </select>
+
+            <div className="expense-form-divider" />
+            <div className="split-heading">
+              <div><label className="field-label">How should it split?</label><small>Pick the fairest way for this bill.</small></div>
+            </div>
+            <div className="split-picker">
+              {[["EQUAL", "Evenly"], ["EXACT", "By amount"], ["PERCENT", "By percent"]].map(([value, label]) => (
+                <button type="button" key={value} className={`split-choice ${splitType === value ? "selected" : ""}`} onClick={() => setSplitType(value)}>
+                  {splitType === value && <Check size={14} />} {label}
+                </button>
+              ))}
             </div>
 
-            <div className="form-group">
-              <label>Participants</label>
-              <div className="chip-row">
-                {groupMembers.map((m) => (
-                  <div
-                    key={m._id}
-                    className={
-                      "chip " +
-                      (participantIds.includes(m._id) ? "chip-active" : "")
-                    }
-                    onClick={() => toggleParticipant(m._id)}
-                  >
-                    {m.name}
-                  </div>
-                ))}
-              </div>
+            <label className="field-label participant-label">Who shared it?</label>
+            <div className="participant-picker">
+              {groupMembers.map((member, index) => (
+                <button
+                  type="button"
+                  className={`participant-choice ${participantIds.includes(member._id) ? "selected" : ""}`}
+                  key={member._id}
+                  aria-pressed={participantIds.includes(member._id)}
+                  onClick={() => toggleParticipant(member._id)}
+                >
+                  <span className={`friend-avatar avatar-${index % 5}`}>{member.name?.slice(0, 1)?.toUpperCase()}</span>
+                  <span>{member.name}</span>
+                  {participantIds.includes(member._id) && <Check size={14} />}
+                </button>
+              ))}
             </div>
 
-            {splitType === "EXACT" && participantIds.length > 0 && (
-              <div className="form-group">
-                <label>Exact amounts (₹)</label>
-                {participantIds.map((pid) => {
-                  const user = groupMembers.find((m) => m._id === pid);
+            {splitType !== "EQUAL" && participantIds.length > 0 && (
+              <div className="split-values">
+                {participantIds.map((id) => {
+                  const person = groupMembers.find((member) => member._id === id);
+                  const isPercent = splitType === "PERCENT";
                   return (
-                    <div key={pid} className="form-row">
-                      <div className="form-group">
-                        <span className="card-sub">{user?.name}</span>
-                      </div>
-                      <div className="form-group">
+                    <label className="split-value-row" key={id}>
+                      <span>{person?.name}</span>
+                      <span className="split-input-wrap">
                         <input
+                          className="text-field"
                           type="number"
-                          className="input"
-                          value={exactAmounts[pid] || ""}
-                          onChange={(e) =>
-                            setExactAmounts((prev) => ({
-                              ...prev,
-                              [pid]: e.target.value
-                            }))
-                          }
+                          min="0"
+                          step={isPercent ? "0.01" : "0.01"}
+                          value={(isPercent ? percentages[id] : exactAmounts[id]) || ""}
+                          onChange={(event) => (isPercent
+                            ? setPercentages((previous) => ({ ...previous, [id]: event.target.value }))
+                            : setExactAmounts((previous) => ({ ...previous, [id]: event.target.value })))}
                         />
-                      </div>
-                    </div>
+                        <small>{isPercent ? "%" : "₹"}</small>
+                      </span>
+                    </label>
                   );
                 })}
               </div>
             )}
 
-            {splitType === "PERCENT" && participantIds.length > 0 && (
-              <div className="form-group">
-                <label>Percentages (%)</label>
-                {participantIds.map((pid) => {
-                  const user = groupMembers.find((m) => m._id === pid);
-                  return (
-                    <div key={pid} className="form-row">
-                      <div className="form-group">
-                        <span className="card-sub">{user?.name}</span>
-                      </div>
-                      <div className="form-group">
-                        <input
-                          type="number"
-                          className="input"
-                          value={percentages[pid] || ""}
-                          onChange={(e) =>
-                            setPercentages((prev) => ({
-                              ...prev,
-                              [pid]: e.target.value
-                            }))
-                          }
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "flex-end",
-                gap: "0.5rem",
-                marginTop: "0.75rem"
-              }}
-            >
-              <button
-                className="btn btn-secondary"
-                onClick={() => setShowModal(false)}
-              >
-                Cancel
-              </button>
-              <button className="btn" onClick={handleSubmit}>
-                Save expense
+            {error && <div className="form-error" role="alert">{error}</div>}
+            <div className="modal-actions expense-modal-actions">
+              <span className="modal-footnote">Changes are visible to the group.</span>
+              <button type="button" className="button-quiet" onClick={() => setOpen(false)}>Cancel</button>
+              <button type="submit" className="button-primary" disabled={isSaving}>
+                {isSaving ? "Saving…" : "Save expense"} <ArrowUpRight size={15} />
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </>

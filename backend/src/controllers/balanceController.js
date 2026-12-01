@@ -5,8 +5,9 @@ import { simplifyBalances } from "../utils/simplifyBalances.js";
 export const getGroupBalances = async (req, res) => {
   try {
     const { groupId } = req.params;
-    const group = await Group.findById(groupId).populate("members", "name");
+    const group = req.group;
     if (!group) return res.status(404).json({ message: "Group not found" });
+    await group.populate("members", "name");
 
     const expenses = await Expense.find({ group: groupId });
 
@@ -83,28 +84,63 @@ export const getGroupBalances = async (req, res) => {
 export const recordPayment = async (req, res) => {
   try {
     const { groupId, fromFriendId, toFriendId, amount } = req.body;
-    const amt = parseFloat(amount);
+    const rawAmount = Number(amount);
 
-    if (!groupId || !fromFriendId || !toFriendId || !amt || amt <= 0) {
+    if (!groupId || !fromFriendId || !toFriendId || !Number.isFinite(rawAmount) || rawAmount <= 0) {
       return res.status(400).json({
         message: "groupId, fromFriendId, toFriendId, positive amount required"
       });
     }
+    const amt = Number(rawAmount.toFixed(2));
+    if (amt <= 0) {
+      return res.status(400).json({ message: "Settlement amount must be at least one cent." });
+    }
 
-    const group = await Group.findById(groupId).populate("members", "name");
+    const group = req.group;
     if (!group) return res.status(404).json({ message: "Group not found" });
+    await group.populate("members", "name");
 
-    const fromMember = group.members.find((m) => m && m._id.toString() === fromFriendId);
-    const toMember = group.members.find((m) => m && m._id.toString() === toFriendId);
+    const fromMember = group.members.find((member) => member && member._id.toString() === String(fromFriendId));
+    const toMember = group.members.find((member) => member && member._id.toString() === String(toFriendId));
+    if (!fromMember || !toMember || String(fromFriendId) === String(toFriendId)) {
+      return res.status(400).json({ message: "Both people must be different members of this group." });
+    }
 
-    const fromName = fromMember ? fromMember.name : "Deleted User";
-    const toName = toMember ? toMember.name : "Deleted User";
+    const expenses = await Expense.find({ group: groupId });
+    const debtMap = {};
+    expenses.forEach((expense) => {
+      if (!expense.paidBy) return;
+      const payerId = expense.paidBy.toString();
+      expense.participants.forEach((participant) => {
+        if (!participant.user) return;
+        const participantId = participant.user.toString();
+        if (participantId === payerId) return;
+        const key = `${participantId}_${payerId}`;
+        debtMap[key] = (debtMap[key] || 0) + participant.amount;
+      });
+    });
+
+    const currentDues = simplifyBalances(debtMap);
+    const outstanding = currentDues.find((due) =>
+      due.from === String(fromFriendId) && due.to === String(toFriendId)
+    )?.amount || 0;
+    if (amt > outstanding + 0.0001) {
+      return res.status(400).json({
+        message: outstanding > 0
+          ? `The maximum outstanding amount is ₹${outstanding.toFixed(2)}.`
+          : "There is no outstanding balance between these people."
+      });
+    }
+
+    const fromName = fromMember.name;
+    const toName = toMember.name;
 
     await Expense.create({
       group: groupId,
       description: `Settlement payment ₹${amt} (${fromName} → ${toName})`,
       paidBy: fromFriendId,
       totalAmount: amt,
+      category: "settlement",
       splitType: "EXACT",
       participants: [{ user: toFriendId, amount: amt }]
     });

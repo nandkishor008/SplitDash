@@ -32,7 +32,11 @@ const groupSchema = new mongoose.Schema(
     sharePermission: {
       type: String,
       enum: ["viewer", "editor"],
-      default: "editor",
+      default: "viewer",
+    },
+    sharePermissionConfirmed: {
+      type: Boolean,
+      default: false,
     },
   },
   { timestamps: true },

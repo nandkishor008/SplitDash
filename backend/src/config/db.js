@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 export const connectDB = async () => {
   try {
     const conn = await mongoose.connect(process.env.MONGO_URI, {
-      dbName: "splitwise_clone"
+      dbName: process.env.MONGO_DB_NAME || "splitwise_clone"
     });
     console.log(`MongoDB connected: ${conn.connection.host}`);
   } catch (err) {
